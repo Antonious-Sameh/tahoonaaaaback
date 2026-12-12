@@ -14,6 +14,7 @@ import CustomerLoan from '../models/CustomerLoan.js';
 import SupplierCreditReceipt from '../models/SupplierCreditReceipt.js';
 import { cairoRangeMatch } from '../utils/timezone.js';
 import { round2 } from '../models/shared/money.js';
+import { loansGivenFromArray, advancesReceivedFromArray } from './loanAggregation.js';
 
 // Generous cap for an unlimited "full table" request (e.g. the purchases
 // report's supplier-balances table, which the frontend renders unpaginated
@@ -234,7 +235,11 @@ async function getPersonBalanceReport(Model, TransactionModel, refField, limit, 
           as: '_loans',
         },
       },
-      { $addFields: { remaining: { $add: ['$remaining', { $sum: '$_loans.amount' }] } } },
+      {
+        $addFields: {
+          remaining: { $subtract: [{ $add: ['$remaining', loansGivenFromArray('$_loans')] }, advancesReceivedFromArray('$_loans')] },
+        },
+      },
     );
   }
 

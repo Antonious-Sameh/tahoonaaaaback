@@ -17,7 +17,8 @@
     "create-debt-transfer-indexes": "node scripts/create-debt-transfer-indexes.js",
     "seed-password": "node scripts/seed-shop-password.js",
     "smoke-test": "node scripts/smoke-test.js",
-    "test:debt-transfer": "node scripts/test-debt-transfer.js"
+    "test:debt-transfer": "node scripts/test-debt-transfer.js",
+    "test:customer-loans": "vitest run tests/integration/customerLoanAdvance.test.js"
   },
   "dependencies": {
     "bcryptjs": "^2.4.3",
@@ -37,6 +38,7 @@
     "@eslint/js": "^9.11.1",
     "eslint": "^9.11.1",
     "globals": "^15.9.0",
+    "mingo": "^7.2.8",
     "pino-pretty": "^11.2.2",
     "supertest": "^7.0.0",
     "vitest": "^2.1.1"

@@ -1,5 +1,6 @@
 import mongoose from 'mongoose';
 import { round2 } from '../models/shared/money.js';
+import { LOANS_GIVEN_ACCUMULATOR, ADVANCES_RECEIVED_ACCUMULATOR } from './loanAggregation.js';
 
 /**
  * Single source of truth for "how much does this person (customer or
@@ -90,6 +91,9 @@ import { round2 } from '../models/shared/money.js';
  * increases what this person owes, regardless of their balance beforehand.
  * Unlike PayoutModel, it never depends on a creditOwed balance existing.
  *
+ * The same model also carries 'from_customer' records (an advance the
+ * CUSTOMER paid us) — those SUBTRACT, so `priorLoans` below is signed.
+ *
  * `session` is required (not optional) — every caller runs inside a
  * transaction anyway (see withTransaction in the callers), and a balance
  * check for money movement outside a transaction would defeat the whole
@@ -147,9 +151,11 @@ export async function getPersonRemaining({ TransactionModel, PaymentModel, Retur
   if (LoanModel) {
     const [loansAgg] = await LoanModel.aggregate([
       { $match: { [refField]: personId } },
-      { $group: { _id: null, loaned: { $sum: '$amount' } } },
+      { $group: { _id: null, loaned: LOANS_GIVEN_ACCUMULATOR, received: ADVANCES_RECEIVED_ACCUMULATOR } },
     ]).session(session);
-    priorLoans = loansAgg?.loaned || 0;
+    // to_customer adds, from_customer subtracts (see loanAggregation.js);
+    // records with no `type` (legacy) count as to_customer.
+    priorLoans = (loansAgg?.loaned || 0) - (loansAgg?.received || 0);
   }
 
   let openingBalanceSigned = 0;

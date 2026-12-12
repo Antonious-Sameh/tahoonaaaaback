@@ -8,8 +8,8 @@ export const list = asyncHandler(async (req, res) => {
 });
 
 export const create = asyncHandler(async (req, res) => {
-  const { customerId, amount, note, idempotencyKey } = req.body;
-  const loan = await customerLoanService.createCustomerLoan({ customerId, amount, note, idempotencyKey });
+  const { customerId, amount, note, idempotencyKey, type } = req.body;
+  const loan = await customerLoanService.createCustomerLoan({ customerId, amount, note, idempotencyKey, type });
   res.status(201).json({ success: true, data: loan });
 });
 

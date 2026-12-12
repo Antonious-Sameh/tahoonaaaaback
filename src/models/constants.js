@@ -19,3 +19,16 @@ export const CASHBOX_REF_TYPES = ['sale', 'purchase', 'expense', 'manual', 'cust
 // and before/after values for security review; this one stays a light,
 // user-facing feed.
 export const ACTIVITY_TYPES = ['product', 'customer', 'supplier', 'sale', 'purchase', 'expense', 'cash', 'settings'];
+
+// Direction of a CustomerLoan record (the "سلفة العميل" section). A missing
+// `type` on a stored document (every record created before this field
+// existed) is ALWAYS read as LOAN_TYPE_TO_CUSTOMER — never migrated, never
+// rewritten — see CustomerLoan.js and services/loanAggregation.js.
+//  - 'to_customer'   (سلفة للعميل):  the shop hands cash to the customer;
+//                    cashbox OUT, increases what the customer owes.
+//  - 'from_customer' (سلفة من العميل): the customer pays the shop in
+//                    advance; cashbox IN, decreases what the customer owes
+//                    (and past zero becomes a credit the shop owes them).
+export const LOAN_TYPE_TO_CUSTOMER = 'to_customer';
+export const LOAN_TYPE_FROM_CUSTOMER = 'from_customer';
+export const LOAN_TYPES = [LOAN_TYPE_TO_CUSTOMER, LOAN_TYPE_FROM_CUSTOMER];

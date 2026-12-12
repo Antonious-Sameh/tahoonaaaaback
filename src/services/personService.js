@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import { LOANS_GIVEN_ACCUMULATOR, ADVANCES_RECEIVED_ACCUMULATOR, loansGivenFromArray, advancesReceivedFromArray } from './loanAggregation.js';
 import { AppError } from '../middleware/errorHandler.js';
 import { recordActivity } from './activityLog.service.js';
 import { recordAuditLog } from './auditLog.service.js';
@@ -184,11 +185,18 @@ export function createPersonService({ Model, TransactionModel, refField, activit
     if (LoanModel) {
       const [loanResult] = await LoanModel.aggregate([
         { $match: { [refField]: new mongoose.Types.ObjectId(personId) } },
-        { $group: { _id: null, loaned: { $sum: '$amount' } } },
+        { $group: { _id: null, loaned: LOANS_GIVEN_ACCUMULATOR, received: ADVANCES_RECEIVED_ACCUMULATOR } },
       ]);
       const loansGiven = loanResult?.loaned || 0;
-      if (loansGiven) base.loansGiven = loansGiven;
-      base.remaining += loansGiven;
+      // Advances the customer paid us ahead (type 'from_customer'): reduce
+      // what they owe, past zero they become creditOwed. Kept out of
+      // `paid` (not a Sale payment) and exposed on their own.
+      const advancesReceived = loanResult?.received || 0;
+      // Always present (0 when none) — same shape as list() below, so the two
+      // never disagree about which fields exist.
+      base.loansGiven = loansGiven;
+      base.advancesReceived = advancesReceived;
+      base.remaining += loansGiven - advancesReceived;
     }
 
     // Opening balance (see Customer.js/Supplier.js) — folded in as a
@@ -341,7 +349,12 @@ export function createPersonService({ Model, TransactionModel, refField, activit
             as: '_loans',
           },
         },
-        { $addFields: { 'totals.loansGiven': { $sum: '$_loans.amount' } } },
+        {
+          $addFields: {
+            'totals.loansGiven': loansGivenFromArray('$_loans'),
+            'totals.advancesReceived': advancesReceivedFromArray('$_loans'),
+          },
+        },
       );
     }
 
@@ -420,7 +433,12 @@ export function createPersonService({ Model, TransactionModel, refField, activit
     if (LoanModel) {
       itemsPipeline.push({
         $addFields: {
-          'totals.remaining': { $add: ['$totals.remaining', { $ifNull: ['$totals.loansGiven', 0] }] },
+          'totals.remaining': {
+            $subtract: [
+              { $add: ['$totals.remaining', { $ifNull: ['$totals.loansGiven', 0] }] },
+              { $ifNull: ['$totals.advancesReceived', 0] },
+            ],
+          },
         },
       });
     }
