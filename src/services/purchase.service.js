@@ -11,6 +11,7 @@ import { withTransaction } from '../utils/transactions.js';
 import { round2 } from '../models/shared/money.js';
 import { getBalance } from './cashbox.service.js';
 import { cairoRangeMatch } from '../utils/timezone.js';
+import { parseQty } from '../models/shared/quantity.js';
 
 const DEFAULT_PAGE_SIZE = 20;
 const MAX_PAGE_SIZE = 100;
@@ -54,15 +55,15 @@ export async function createPurchase({ supplierId, items, paymentMethod, paid, d
       const product = await Product.findById(item.productId).session(session);
       if (!product) throw new AppError('منتج غير موجود', 404);
 
-      const qty = Number(item.quantity);
+      const qty = parseQty(item.quantity);
       const price = Number(item.price);
-      if (!qty || qty <= 0) throw new AppError(`الكمية غير صحيحة للمنتج: ${product.name}`, 400);
+      if (qty === null) throw new AppError(`الكمية غير صحيحة للمنتج: ${product.name} (رقم أكبر من صفر بحد أقصى 3 أرقام عشرية)`, 400);
       if (Number.isNaN(price) || price < 0) throw new AppError(`سعر الشراء غير صحيح للمنتج: ${product.name}`, 400);
 
       lines.push({ productId: product._id, name: product.name, code: product.code, price, quantity: qty });
     }
 
-    const subtotal = round2(lines.reduce((s, l) => s + l.price * l.quantity, 0));
+    const subtotal = round2(lines.reduce((s, l) => s + round2(l.price * l.quantity), 0));
 
     // Discount defaults to 0 (no discount) when omitted — matches every
     // purchase created before this feature existed. Same '' / null /
@@ -116,7 +117,7 @@ export async function createPurchase({ supplierId, items, paymentMethod, paid, d
         [
           {
             $set: {
-              quantity: { $add: ['$quantity', line.quantity] },
+              quantity: { $round: [{ $add: ['$quantity', line.quantity] }, 3] },
               purchasePrice: line.price,
             },
           },
@@ -275,4 +276,4 @@ export async function getPurchase(id) {
   const purchase = await Purchase.findById(id);
   if (!purchase) throw new AppError('عملية الشراء غير موجودة', 404);
   return purchase;
-}
+}

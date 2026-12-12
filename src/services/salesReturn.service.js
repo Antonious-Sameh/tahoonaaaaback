@@ -1,6 +1,5 @@
 import mongoose from 'mongoose';
 import Sale from '../models/Sale.js';
-import Product from '../models/Product.js';
 import SalesReturn from '../models/SalesReturn.js';
 import { AppError } from '../middleware/errorHandler.js';
 import { isDuplicateKeyError } from '../utils/mongoErrors.js';
@@ -9,6 +8,8 @@ import { recordAuditLog } from './auditLog.service.js';
 import { withTransaction } from '../utils/transactions.js';
 import { round2 } from '../models/shared/money.js';
 import { getCustomerRemaining } from './customerBalance.service.js';
+import { parseQty, roundQty } from '../models/shared/quantity.js';
+import { incrementStock } from './stock.service.js';
 
 const DEFAULT_PAGE_SIZE = 20;
 const MAX_PAGE_SIZE = 100;
@@ -27,7 +28,7 @@ async function getAlreadyReturnedMap(saleId, session) {
   ]);
   if (session) query.session(session);
   const rows = await query;
-  return new Map(rows.map((r) => [r._id.toString(), r.qty]));
+  return new Map(rows.map((r) => [r._id.toString(), roundQty(r.qty)]));
 }
 
 /**
@@ -60,7 +61,7 @@ export async function getReturnableForSale(saleId) {
       code: line.code,
       originalQuantity: line.quantity,
       alreadyReturnedQuantity: alreadyReturned,
-      availableToReturn: Math.max(0, line.quantity - alreadyReturned),
+      availableToReturn: Math.max(0, roundQty(line.quantity - alreadyReturned)),
       originalUnitPrice: line.price,
       effectiveUnitPrice: round2(line.price * discountRatio),
     };
@@ -152,13 +153,13 @@ export async function createSalesReturn({ saleId, items, idempotencyKey }) {
       const saleLine = sale.items.find((l) => l.productId.toString() === String(reqItem.productId));
       if (!saleLine) throw new AppError('المنتج غير موجود في هذه الفاتورة', 400);
 
-      const requestedQty = Number(reqItem.quantity);
-      if (!requestedQty || requestedQty <= 0) {
+      const requestedQty = parseQty(reqItem.quantity);
+      if (requestedQty === null) {
         throw new AppError(`الكمية غير صحيحة للمنتج: ${saleLine.name}`, 400);
       }
 
       const alreadyReturned = alreadyReturnedMap.get(saleLine.productId.toString()) || 0;
-      const availableToReturn = saleLine.quantity - alreadyReturned;
+      const availableToReturn = Math.max(0, roundQty(saleLine.quantity - alreadyReturned));
       if (requestedQty > availableToReturn) {
         throw new AppError(
           `الكمية المطلوب إرجاعها من "${saleLine.name}" أكبر من المتاح للإرجاع (${availableToReturn})`,
@@ -194,7 +195,7 @@ export async function createSalesReturn({ saleId, items, idempotencyKey }) {
     // cost recalculation: the returned units go back at their existing
     // cost basis, this isn't a new purchase (see SalesReturn.js).
     for (const line of lines) {
-      await Product.updateOne({ _id: line.productId }, { $inc: { quantity: line.returnedQuantity } }, { session });
+      await incrementStock(line.productId, line.returnedQuantity, session);
     }
 
     let created;
@@ -288,4 +289,4 @@ export async function listSalesReturns({ customerId, saleId, page = 1, limit = D
     items,
     pagination: { page: pageNum, limit: pageSize, total, totalPages: Math.max(1, Math.ceil(total / pageSize)) },
   };
-}
+}

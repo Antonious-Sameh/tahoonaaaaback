@@ -1,6 +1,5 @@
 import mongoose from 'mongoose';
 import Purchase from '../models/Purchase.js';
-import Product from '../models/Product.js';
 import PurchaseReturn from '../models/PurchaseReturn.js';
 import { AppError } from '../middleware/errorHandler.js';
 import { isDuplicateKeyError } from '../utils/mongoErrors.js';
@@ -9,6 +8,8 @@ import { recordAuditLog } from './auditLog.service.js';
 import { withTransaction } from '../utils/transactions.js';
 import { round2 } from '../models/shared/money.js';
 import { getSupplierRemaining } from './supplierBalance.service.js';
+import { parseQty, roundQty } from '../models/shared/quantity.js';
+import { decrementStock } from './stock.service.js';
 
 const DEFAULT_PAGE_SIZE = 20;
 const MAX_PAGE_SIZE = 100;
@@ -31,7 +32,7 @@ async function getAlreadyReturnedMap(purchaseId, session) {
   ]);
   if (session) query.session(session);
   const rows = await query;
-  return new Map(rows.map((r) => [r._id.toString(), r.qty]));
+  return new Map(rows.map((r) => [r._id.toString(), roundQty(r.qty)]));
 }
 
 /**
@@ -62,7 +63,7 @@ export async function getReturnableForPurchase(purchaseId) {
       code: line.code,
       originalQuantity: line.quantity,
       alreadyReturnedQuantity: alreadyReturned,
-      availableToReturn: Math.max(0, line.quantity - alreadyReturned),
+      availableToReturn: Math.max(0, roundQty(line.quantity - alreadyReturned)),
       originalUnitPrice: line.price,
       effectiveUnitPrice: round2(line.price * discountRatio),
     };
@@ -152,13 +153,13 @@ export async function createPurchaseReturn({ purchaseId, items, idempotencyKey }
       const purchaseLine = purchase.items.find((l) => l.productId.toString() === String(reqItem.productId));
       if (!purchaseLine) throw new AppError('المنتج غير موجود في عملية الشراء هذه', 400);
 
-      const requestedQty = Number(reqItem.quantity);
-      if (!requestedQty || requestedQty <= 0) {
+      const requestedQty = parseQty(reqItem.quantity);
+      if (requestedQty === null) {
         throw new AppError(`الكمية غير صحيحة للمنتج: ${purchaseLine.name}`, 400);
       }
 
       const alreadyReturned = alreadyReturnedMap.get(purchaseLine.productId.toString()) || 0;
-      const availableToReturn = purchaseLine.quantity - alreadyReturned;
+      const availableToReturn = Math.max(0, roundQty(purchaseLine.quantity - alreadyReturned));
       if (requestedQty > availableToReturn) {
         throw new AppError(
           `الكمية المطلوب إرجاعها من "${purchaseLine.name}" أكبر من المتاح للإرجاع (${availableToReturn})`,
@@ -193,11 +194,7 @@ export async function createPurchaseReturn({ purchaseId, items, idempotencyKey }
     // above, so two concurrent purchase returns for the same product can
     // never both succeed past what's actually sitting in stock.
     for (const line of lines) {
-      const result = await Product.updateOne(
-        { _id: line.productId, quantity: { $gte: line.returnedQuantity } },
-        { $inc: { quantity: -line.returnedQuantity } },
-        { session },
-      );
+      const result = await decrementStock(line.productId, line.returnedQuantity, session);
       if (result.matchedCount === 0) {
         throw new AppError(`الكمية المطلوب إرجاعها من "${line.name}" لم تعد متاحة في المخزون`, 409);
       }
@@ -294,4 +291,4 @@ export async function listPurchaseReturns({ supplierId, purchaseId, page = 1, li
     items,
     pagination: { page: pageNum, limit: pageSize, total, totalPages: Math.max(1, Math.ceil(total / pageSize)) },
   };
-}
+}

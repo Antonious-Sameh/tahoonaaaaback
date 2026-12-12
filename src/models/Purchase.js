@@ -1,6 +1,7 @@
 import mongoose from 'mongoose';
 import { moneyField } from './shared/money.js';
 import { PAYMENT_METHODS } from './constants.js';
+import { MIN_QTY } from './shared/quantity.js';
 
 const { Schema, model, models } = mongoose;
 
@@ -19,7 +20,7 @@ const purchaseItemSchema = new Schema(
     name: { type: String, required: true, trim: true },
     code: { type: String, default: '', trim: true },
     price: moneyField({ required: true }), // actual purchase cost per unit for this batch (snapshot)
-    quantity: { type: Number, required: true, min: 1 },
+    quantity: { type: Number, required: true, min: MIN_QTY },
   },
   { _id: false },
 );
@@ -73,4 +74,4 @@ purchaseSchema.index({ purchaseNumber: 1 }, { unique: true });
 purchaseSchema.index({ supplierId: 1, date: -1 });
 purchaseSchema.index({ date: -1 });
 
-export default models.Purchase || model('Purchase', purchaseSchema);
+export default models.Purchase || model('Purchase', purchaseSchema);

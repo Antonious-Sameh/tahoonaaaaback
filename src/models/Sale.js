@@ -1,6 +1,7 @@
 import mongoose from 'mongoose';
 import { moneyField, round2 } from './shared/money.js';
 import { PAYMENT_METHODS } from './constants.js';
+import { MIN_QTY } from './shared/quantity.js';
 
 const { Schema, model, models } = mongoose;
 
@@ -26,7 +27,7 @@ const saleItemSchema = new Schema(
     code: { type: String, default: '', trim: true },
     price: moneyField({ required: true }), // actual sold price for this line (snapshot)
     cost: moneyField({ required: true }), // product's cost at the moment of sale (snapshot, for profit calc)
-    quantity: { type: Number, required: true, min: 1 },
+    quantity: { type: Number, required: true, min: MIN_QTY },
   },
   { _id: false },
 );

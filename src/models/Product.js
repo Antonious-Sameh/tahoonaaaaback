@@ -1,5 +1,6 @@
 import mongoose from 'mongoose';
 import { moneyField } from './shared/money.js';
+import { roundQty } from './shared/quantity.js';
 
 const { Schema, model, models } = mongoose;
 
@@ -22,7 +23,7 @@ const productSchema = new Schema(
     code: { type: String, required: true, trim: true, maxlength: 100 },
     purchasePrice: moneyField(),
     salePrice: moneyField(),
-    quantity: { type: Number, required: true, min: 0, default: 0 },
+    quantity: { type: Number, required: true, min: 0, default: 0, set: roundQty },
     minQuantity: { type: Number, required: true, min: 0, default: 0 },
     notes: { type: String, default: '', trim: true, maxlength: 1000 },
     // Cloudinary URL only. Raw image bytes are never sent to or stored by
@@ -49,4 +50,4 @@ productSchema.index({ name: 1 });
 // Low-stock / out-of-stock threshold queries (quantity <= minQuantity, quantity <= 0).
 productSchema.index({ quantity: 1 });
 
-export default models.Product || model('Product', productSchema);
+export default models.Product || model('Product', productSchema);

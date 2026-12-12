@@ -10,6 +10,8 @@ import { recordAuditLog } from './auditLog.service.js';
 import { withTransaction } from '../utils/transactions.js';
 import { round2 } from '../models/shared/money.js';
 import { cairoRangeMatch } from '../utils/timezone.js';
+import { parseQty, roundQty } from '../models/shared/quantity.js';
+import { decrementStock } from './stock.service.js';
 
 const DEFAULT_PAGE_SIZE = 20;
 const MAX_PAGE_SIZE = 100;
@@ -57,10 +59,12 @@ export async function createSale({ customerId, items, paymentMethod, paid, disco
       const product = await Product.findById(item.productId).session(session);
       if (!product) throw new AppError('منتج غير موجود في المخزون', 404);
 
-      const qty = Number(item.quantity);
-      if (!qty || qty <= 0) throw new AppError(`الكمية غير صحيحة للمنتج: ${product.name}`, 400);
-      if (qty > product.quantity) {
-        throw new AppError(`الكمية المطلوبة من "${product.name}" أكبر من المتاح (${product.quantity})`, 400);
+      // Fractional quantities allowed (up to 3 decimals). A value with more
+      // decimals is rejected, never silently rounded.
+      const qty = parseQty(item.quantity);
+      if (qty === null) throw new AppError(`الكمية غير صحيحة للمنتج: ${product.name} (رقم أكبر من صفر بحد أقصى 3 أرقام عشرية)`, 400);
+      if (qty > roundQty(product.quantity)) {
+        throw new AppError(`الكمية المطلوبة من "${product.name}" أكبر من المتاح (${roundQty(product.quantity)})`, 400);
       }
 
       // Sale price defaults to the product's current sale price, but the
@@ -82,8 +86,11 @@ export async function createSale({ customerId, items, paymentMethod, paid, disco
       });
     }
 
-    const subtotal = round2(lines.reduce((s, l) => s + l.price * l.quantity, 0));
-    const grossProfit = lines.reduce((s, l) => s + (l.price - l.cost) * l.quantity, 0);
+    // Each line total is rounded to the piastre first, so the invoice total
+    // always equals the sum of the line totals shown on it (3.25 x 10.33).
+    // Identical to the old result for whole quantities.
+    const subtotal = round2(lines.reduce((s, l) => s + round2(l.price * l.quantity), 0));
+    const grossProfit = lines.reduce((s, l) => s + round2((l.price - l.cost) * l.quantity), 0);
 
     // Discount defaults to 0 (no discount) when omitted — matches every
     // sale created before this feature existed. Same '' / null / undefined
@@ -115,11 +122,7 @@ export async function createSale({ customerId, items, paymentMethod, paid, disco
     // product on two lines can never oversell past what the first line
     // already reserved.
     for (const line of lines) {
-      const result = await Product.updateOne(
-        { _id: line.productId, quantity: { $gte: line.quantity } },
-        { $inc: { quantity: -line.quantity } },
-        { session },
-      );
+      const result = await decrementStock(line.productId, line.quantity, session);
       if (result.matchedCount === 0) {
         throw new AppError(`الكمية المطلوبة من "${line.name}" لم تعد متاحة`, 409);
       }
@@ -258,4 +261,4 @@ export async function getSale(id) {
   const sale = await Sale.findById(id);
   if (!sale) throw new AppError('الفاتورة غير موجودة', 404);
   return sale;
-}
+}

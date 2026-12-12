@@ -227,8 +227,8 @@ describe('createPurchaseReturn — stock DECREASES (opposite direction from a sa
     expect(productMocks.updateOne).toHaveBeenCalledTimes(1);
     const [filter, update, options] = productMocks.updateOne.mock.calls[0];
     expect(filter._id.toString()).toBe('p1');
-    expect(filter.quantity).toEqual({ $gte: 3 });
-    expect(update).toEqual({ $inc: { quantity: -3 } });
+    expect(filter.$expr).toEqual({ $gte: [{ $round: ['$quantity', 3] }, 3] });
+    expect(update).toEqual([{ $set: { quantity: { $round: [{ $add: ['$quantity', -3] }, 3] } } }]);
     expect(options).toEqual({ session: SESSION_TOKEN });
   });
 
@@ -250,7 +250,7 @@ describe('createPurchaseReturn — stock DECREASES (opposite direction from a sa
     purchaseMocks.aggregate.mockReturnValue(aggregateResult([{ total: 1000, paid: 0 }]));
     await createPurchaseReturn({ purchaseId: VALID_PURCHASE_ID, items: [{ productId: 'p1', quantity: 3 }], idempotencyKey: 'k-cost' });
     const [, update] = productMocks.updateOne.mock.calls[0];
-    expect(update).toEqual({ $inc: { quantity: -3 } });
+    expect(update).toEqual([{ $set: { quantity: { $round: [{ $add: ['$quantity', -3] }, 3] } } }]);
     expect(update.$set).toBeUndefined();
   });
 
@@ -265,9 +265,9 @@ describe('createPurchaseReturn — stock DECREASES (opposite direction from a sa
     expect(productMocks.updateOne).toHaveBeenCalledTimes(2);
     const [[filter1, update1], [filter2, update2]] = productMocks.updateOne.mock.calls;
     expect(filter1._id.toString()).toBe('p1');
-    expect(update1).toEqual({ $inc: { quantity: -3 } });
+    expect(update1).toEqual([{ $set: { quantity: { $round: [{ $add: ['$quantity', -3] }, 3] } } }]);
     expect(filter2._id.toString()).toBe('p2');
-    expect(update2).toEqual({ $inc: { quantity: -1 } });
+    expect(update2).toEqual([{ $set: { quantity: { $round: [{ $add: ['$quantity', -1] }, 3] } } }]);
   });
 });
 

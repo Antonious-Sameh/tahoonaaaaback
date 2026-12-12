@@ -265,7 +265,7 @@ describe('createSalesReturn — inventory restoration', () => {
     expect(productMocks.updateOne).toHaveBeenCalledTimes(1);
     const [filter, update, options] = productMocks.updateOne.mock.calls[0];
     expect(filter._id.toString()).toBe('p1');
-    expect(update).toEqual({ $inc: { quantity: 2 } });
+    expect(update).toEqual([{ $set: { quantity: { $round: [{ $add: ['$quantity', 2] }, 3] } } }]);
     expect(options).toEqual({ session: SESSION_TOKEN });
   });
 
@@ -274,7 +274,7 @@ describe('createSalesReturn — inventory restoration', () => {
     saleMocks.aggregate.mockReturnValue(aggregateResult([{ total: 900, paid: 0 }]));
     await createSalesReturn({ saleId: VALID_SALE_ID, items: [{ productId: 'p1', quantity: 2 }], idempotencyKey: 'k-cost' });
     const [, update] = productMocks.updateOne.mock.calls[0];
-    expect(update).toEqual({ $inc: { quantity: 2 } });
+    expect(update).toEqual([{ $set: { quantity: { $round: [{ $add: ['$quantity', 2] }, 3] } } }]);
     expect(update.$set).toBeUndefined();
   });
 
@@ -289,9 +289,9 @@ describe('createSalesReturn — inventory restoration', () => {
     expect(productMocks.updateOne).toHaveBeenCalledTimes(2);
     const [[filter1, update1], [filter2, update2]] = productMocks.updateOne.mock.calls;
     expect(filter1._id.toString()).toBe('p1');
-    expect(update1).toEqual({ $inc: { quantity: 2 } });
+    expect(update1).toEqual([{ $set: { quantity: { $round: [{ $add: ['$quantity', 2] }, 3] } } }]);
     expect(filter2._id.toString()).toBe('p2');
-    expect(update2).toEqual({ $inc: { quantity: 1 } });
+    expect(update2).toEqual([{ $set: { quantity: { $round: [{ $add: ['$quantity', 1] }, 3] } } }]);
   });
 });
 

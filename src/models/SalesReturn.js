@@ -1,5 +1,6 @@
 import mongoose from 'mongoose';
 import { moneyField } from './shared/money.js';
+import { MIN_QTY } from './shared/quantity.js';
 
 const { Schema, model, models } = mongoose;
 
@@ -18,7 +19,7 @@ const salesReturnItemSchema = new Schema(
     productId: { type: Schema.Types.ObjectId, ref: 'Product', required: true },
     name: { type: String, required: true, trim: true },
     code: { type: String, default: '', trim: true },
-    returnedQuantity: { type: Number, required: true, min: 1 },
+    returnedQuantity: { type: Number, required: true, min: MIN_QTY },
     originalUnitPrice: moneyField({ required: true }), // snapshot of the ORIGINAL sale line's price
     returnAmount: moneyField({ required: true }), // originalUnitPrice * returnedQuantity, snapshot
   },

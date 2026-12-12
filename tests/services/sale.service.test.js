@@ -255,8 +255,8 @@ describe('createSale — discount', () => {
     productMocks.findById.mockReturnValue(findByIdQuery(makeProduct({ id: 'p1', salePrice: 100, quantity: 10 })));
     await createSale({ items: [{ productId: 'p1', quantity: 4 }], paymentMethod: 'cash', discount: 50 });
     expect(productMocks.updateOne).toHaveBeenCalledWith(
-      { _id: 'p1', quantity: { $gte: 4 } },
-      { $inc: { quantity: -4 } },
+      { _id: 'p1', $expr: { $gte: [{ $round: ['$quantity', 3] }, 4] } },
+      [{ $set: { quantity: { $round: [{ $add: ['$quantity', -4] }, 3] } } }],
       { session },
     );
   });
@@ -364,8 +364,8 @@ describe('createSale — stock and side effects', () => {
     productMocks.findById.mockReturnValue(findByIdQuery(makeProduct({ id: 'p1', quantity: 10 })));
     await createSale({ items: [{ productId: 'p1', quantity: 4 }], paymentMethod: 'cash' });
     expect(productMocks.updateOne).toHaveBeenCalledWith(
-      { _id: 'p1', quantity: { $gte: 4 } },
-      { $inc: { quantity: -4 } },
+      { _id: 'p1', $expr: { $gte: [{ $round: ['$quantity', 3] }, 4] } },
+      [{ $set: { quantity: { $round: [{ $add: ['$quantity', -4] }, 3] } } }],
       { session },
     );
   });

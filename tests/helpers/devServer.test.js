@@ -17,6 +17,10 @@ vi.mock('../../src/models/Supplier.js', async (o) => { const { makeModel } = awa
 vi.mock('../../src/models/SupplierPayment.js', async (o) => { const { makeModel } = await import('./fakeDb.js'); return { default: makeModel((await o()).default) }; });
 vi.mock('../../src/models/SupplierCreditReceipt.js', async (o) => { const { makeModel } = await import('./fakeDb.js'); return { default: makeModel((await o()).default) }; });
 vi.mock('../../src/models/Product.js', async (o) => { const { makeModel } = await import('./fakeDb.js'); return { default: makeModel((await o()).default) }; });
+vi.mock('../../src/services/sequence.service.js', () => {
+  const c = {};
+  return { nextSequence: async (key, prefix) => `${prefix}-${String((c[key] = (c[key] || 0) + 1)).padStart(5, '0')}`, default: {} };
+});
 vi.mock('../../src/utils/transactions.js', async () => { const { withTransaction } = await import('./fakeDb.js'); return { withTransaction, default: withTransaction }; });
 vi.mock('../../src/services/activityLog.service.js', () => ({ recordActivity: async () => {}, listActivity: async () => ({ items: [], pagination: { page: 1, limit: 20, total: 0, totalPages: 1 } }) }));
 vi.mock('../../src/services/auditLog.service.js', () => ({ recordAuditLog: async () => {}, listAuditLogs: async () => ({ items: [], pagination: {} }) }));
@@ -33,6 +37,9 @@ it.runIf(process.env.DEV_SERVER === '1')('serve', async () => {
   const c = seed(Customer, { name: 'عميل تجريبي', phone: '0100', address: 'القاهرة' });
   seed(Sale, { customerId: c._id, invoiceNumber: 1, total: 1000, paid: 0, date: new Date(), items: [] });
   seed(Cash, { type: 'in', amount: 5000, reason: 'رصيد افتتاحي', refType: 'manual', date: new Date() });
+  const { default: Product } = await import('../../src/models/Product.js');
+  seed(Product, { name: 'قماش', code: 'F1', salePrice: 1000, purchasePrice: 600, quantity: 20, minQuantity: 2, isActive: true });
+  seed(Product, { name: 'خيط', code: 'T1', salePrice: 10.33, purchasePrice: 7, quantity: 5, minQuantity: 1, isActive: true });
   // eslint-disable-next-line no-console
   console.log('CUSTOMER_ID=' + c._id);
   const { createApp } = await import('../../src/app.js');

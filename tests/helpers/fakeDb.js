@@ -106,14 +106,30 @@ export function makeModel(Real) {
           }
         }
         rows().push(obj);
-        out.push(clone(obj));
+        const doc = clone(obj);
+        Object.defineProperty(doc, 'toObject', { value: () => clone(obj), enumerable: false });
+        out.push(doc);
       }
       return out;
     },
     async updateOne(filter, update) {
       const d = rows().find((r) => new Query(norm(filter)).test(r));
-      if (d && update?.$set) Object.assign(d, norm(update.$set));
+      if (d && Array.isArray(update)) {
+        // aggregation-pipeline update (used for exact decimal stock changes)
+        const [out] = new Aggregator(norm(update)).run([clone(d)]);
+        Object.assign(d, out);
+      } else if (d && update?.$set) Object.assign(d, norm(update.$set));
       return { matchedCount: d ? 1 : 0, modifiedCount: d ? 1 : 0 };
+    },
+    findOneAndUpdate(filter, update, opts = {}) {
+      return thenable(() => {
+        const d = rows().find((r) => new Query(norm(filter)).test(r));
+        if (!d) return null;
+        const before = clone(d);
+        const [out] = new Aggregator(norm(update)).run([clone(d)]);
+        Object.assign(d, out);
+        return clone(opts.new ? d : before);
+      });
     },
     async deleteOne(filter) {
       const i = rows().findIndex((r) => new Query(norm(filter)).test(r));

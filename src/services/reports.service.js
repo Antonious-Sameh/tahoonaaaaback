@@ -15,6 +15,7 @@ import SupplierCreditReceipt from '../models/SupplierCreditReceipt.js';
 import { cairoRangeMatch } from '../utils/timezone.js';
 import { round2 } from '../models/shared/money.js';
 import { loansGivenFromArray, advancesReceivedFromArray } from './loanAggregation.js';
+import { roundQty } from '../models/shared/quantity.js';
 
 // Generous cap for an unlimited "full table" request (e.g. the purchases
 // report's supplier-balances table, which the frontend renders unpaginated
@@ -509,8 +510,8 @@ export async function getSalesReport({ from, to } = {}) {
     salesReturns,
     netSales: round2(overall.grossSales - salesReturns),
     bestSellers: result.bestSellers.map((b) => {
-      const returned = byProduct.get(b._id.toString()) || 0;
-      return { productId: b._id, name: b.name, grossSold: b.grossSold, returned, netSold: b.grossSold - returned, total: b.total };
+      const returned = roundQty(byProduct.get(b._id.toString()) || 0);
+      return { productId: b._id, name: b.name, grossSold: roundQty(b.grossSold), returned, netSold: roundQty(b.grossSold - returned), total: b.total };
     }),
   };
 }
@@ -714,12 +715,13 @@ export async function getInventoryReport() {
   const stats = result || { productsCount: 0, hiddenCount: 0, totalQuantity: 0, costValue: 0, saleValue: 0, hiddenValue: 0, lowCount: 0, outCount: 0 };
   return {
     ...stats,
-    expectedProfit: stats.saleValue - stats.costValue,
+    totalQuantity: roundQty(stats.totalQuantity),
+    expectedProfit: round2(stats.saleValue - stats.costValue),
     items: items.map((p) => ({
       productId: p._id,
       name: p.name,
       code: p.code,
-      quantity: p.quantity,
+      quantity: roundQty(p.quantity),
       purchasePrice: p.purchasePrice,
       salePrice: p.salePrice,
       minQuantity: p.minQuantity,
